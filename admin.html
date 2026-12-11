@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>매일 단어 · 점수 관리자</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f4f6,#101013);--card:light-dark(#fff,#1d1d22);--ink:light-dark(#191f28,#ececef);--sub:light-dark(#4e5968,#b0b4bd);--mute:light-dark(#8b95a1,#7d828c);--line:light-dark(#e5e8eb,#2c2c33);--blue:#3182f6;--blueD:#1b64da;--blueL:light-dark(#e8f3ff,#1a2a45);--red:#f04452}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Pretendard,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:760px;margin:0 auto;padding:28px 20px 80px}
+h1{font-size:22px;font-weight:800;letter-spacing:-.4px;margin:0 0 4px}
+.sub{color:var(--sub);font-size:14px;margin:0 0 22px}
+.card{background:var(--card);border-radius:20px;padding:22px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.04)}
+label{display:block;font-size:14px;font-weight:600;color:var(--sub);margin-bottom:8px}
+input{width:100%;height:52px;border:0;border-radius:14px;background:var(--bg);color:var(--ink);padding:0 16px;font-size:16px;outline:none}
+input:focus{box-shadow:0 0 0 2px var(--blue)}
+.btn{width:100%;height:52px;border:0;border-radius:14px;background:var(--blue);color:#fff;font-size:16px;font-weight:700;margin-top:12px;cursor:pointer}
+.btn:active{background:var(--blueD)}
+.btn:disabled{opacity:.5}
+.err{color:var(--red);font-size:13.5px;margin-top:10px;min-height:18px}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.count{font-size:14px;color:var(--sub)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tools input,.tools select{height:44px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:0 12px;font-size:14px}
+.tools input{flex:1;min-width:140px}
+.tools button{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--sub);padding:0 14px;font-size:14px;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:12px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12.5px;color:var(--mute);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:last-child td{border-bottom:0}
+.nick{font-weight:600}
+.mode{color:var(--sub)}
+.empty{color:var(--mute);text-align:center;padding:36px 0;font-size:14px}
+.hide{display:none}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>매일 단어 · 점수 관리자</h1>
+  <p class="sub">학생들이 푼 결과가 이 화면에 쌓입니다.</p>
+
+  <section class="card" id="loginCard">
+    <label for="pw">관리자 비밀번호</label>
+    <input id="pw" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="비밀번호">
+    <button class="btn" id="go">열기</button>
+    <p class="err" id="err"></p>
+  </section>
+
+  <section id="list" class="hide">
+    <div class="hd">
+      <div class="count" id="count"></div>
+      <div><button id="csv" style="height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--sub);padding:0 14px;font-size:14px;cursor:pointer">CSV 저장</button></div>
+    </div>
+    <div class="tools">
+      <input id="q" placeholder="이름으로 찾기">
+      <select id="sort">
+        <option value="time">최근 순</option>
+        <option value="score">점수 높은 순</option>
+        <option value="day">Day 순</option>
+      </select>
+      <button id="reload">새로고침</button>
+    </div>
+    <section class="card" style="padding:8px 16px">
+      <table>
+        <thead><tr><th>시각</th><th>이름</th><th class="n">Day</th><th class="n">점수</th><th class="n">뜻/빈칸</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty hide" id="empty">아직 기록이 없어요.</div>
+    </section>
+  </section>
+</div>
+
+<script>
+const SB={url:"https://oyqrgflxlxppcxrisaay.supabase.co",key:"sb_publishable_lCwTiESvwfTghFjdjTLL9Q_bAnJCAzy"};
+let PASS="",ROWS=[];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const won=n=>Number(n||0).toLocaleString("ko-KR");
+const when=t=>{const d=new Date(t);const p=n=>String(n).padStart(2,"0");return `${d.getMonth()+1}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
+
+async function rpc(pass){
+  const r=await fetch(SB.url+"/rest/v1/rpc/get_daily_scores",{method:"POST",headers:{"apikey":SB.key,"Authorization":"Bearer "+SB.key,"Content-Type":"application/json"},body:JSON.stringify({p_pass:pass})});
+  if(!r.ok) throw new Error(r.status===401||r.status===400?"비밀번호가 맞지 않습니다":"불러오지 못했어요 ("+r.status+")");
+  return r.json();
+}
+function render(){
+  const q=$("q").value.trim().toLowerCase();
+  let rows=ROWS.filter(r=>!q||String(r.nick||"").toLowerCase().includes(q));
+  const s=$("sort").value;
+  rows=rows.slice().sort((a,b)=>s==="score"?b.score-a.score:s==="day"?(a.day-b.day)||(b.score-a.score):new Date(b.created_at)-new Date(a.created_at));
+  $("count").textContent=`총 ${ROWS.length}건`;
+  $("empty").classList.toggle("hide",rows.length>0);
+  $("rows").innerHTML=rows.map(r=>`<tr><td class="mode">${when(r.created_at)}</td><td class="nick">${esc(r.nick||"익명")}</td><td class="n">${r.day}</td><td class="n" style="font-weight:700">${won(r.score)}</td><td class="n mode">${r.p1??"-"}/${r.p2??"-"}</td></tr>`).join("");
+}
+async function load(){
+  try{ROWS=await rpc(PASS);$("loginCard").classList.add("hide");$("list").classList.remove("hide");render()}
+  catch(e){$("err").textContent=e.message}
+}
+$("go").onclick=()=>{const v=$("pw").value.trim();if(!v){$("err").textContent="비밀번호를 입력해 주세요";return}PASS=v;$("err").textContent="";load()};
+$("pw").addEventListener("keydown",e=>{if(e.key==="Enter")$("go").click()});
+$("q").oninput=render;$("sort").onchange=render;$("reload").onclick=load;
+$("csv").onclick=()=>{
+  const head=["시각","이름","Day","점수","뜻고르기","예문빈칸"];
+  const lines=[head].concat(ROWS.map(r=>[new Date(r.created_at).toLocaleString("ko-KR"),r.nick||"익명",r.day,r.score,r.p1??"",r.p2??""]));
+  const csv="\ufeff"+lines.map(l=>l.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="매일단어-점수.csv";a.click();
+};
+</script>
+</body>
+</html>
